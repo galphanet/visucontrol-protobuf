@@ -1,0 +1,858 @@
+// MDT VisuControl Easy II Object Server Protocol
+
+syntax = "proto3";
+
+package vce2;
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum Result {
+  RESULT_UNKNOWN = 0;
+  RESULT_OK = 1;
+  RESULT_ERROR = 2;
+}
+
+enum PasswordType {
+  PASSWORD_TYPE_NONE = 0;
+  PASSWORD_TYPE_PLAIN = 1;
+  PASSWORD_TYPE_HASH = 2;
+}
+
+// Values confirmed from the decompiled app (AUTO=0, DAY=1, ..., YEAR=4).
+enum GraphScope {
+  GRAPH_SCOPE_AUTO = 0;
+  GRAPH_SCOPE_DAY = 1;
+  GRAPH_SCOPE_WEEK = 2;
+  GRAPH_SCOPE_MONTH = 3;
+  GRAPH_SCOPE_YEAR = 4;
+}
+
+// HVAC operating modes (KNX DPT 20.102)
+enum HeatingMode {
+  HEATING_MODE_UNKNOWN = 0;
+  HEATING_MODE_COMFORT = 1;
+  HEATING_MODE_STANDBY = 2;
+  HEATING_MODE_NIGHT = 3;
+  HEATING_MODE_PROTECTION = 4;  // Frost/heat protection
+}
+
+enum HeatingType {
+  HEATING_TYPE_UNKNOWN = 0;
+  HEATING_TYPE_CONTROLLER = 1;          // Room temperature controller
+  HEATING_TYPE_CONTROLLER_HVAC = 2;     // Room temperature controller with HVAC Mode
+}
+
+enum GraphStyle {
+  GRAPH_STYLE_LINE = 0;    // Line diagram (measured values)
+  GRAPH_STYLE_BAR = 1;     // Bar diagram (meter readings)
+}
+
+enum InputType {
+  INPUT_TYPE_UNKNOWN = 0;
+}
+
+enum StatusInputType {
+  STATUS_INPUT_TYPE_UNKNOWN = 0;
+}
+
+// Multimedia function selection (KNX function type 7)
+enum MultimediaType {
+  MULTIMEDIA_TYPE_CONTROL = 0;                  // Play/Stop/Pause/Title
+  MULTIMEDIA_TYPE_CONTROL_AND_VOLUME = 1;       // Play/Stop/Pause/Title + Volume
+  MULTIMEDIA_TYPE_VOLUME = 2;                   // Volume only
+}
+
+enum IconType {
+  ICON_TYPE_UNKNOWN = 0;
+}
+
+enum TimeMode {
+  TIME_MODE_FIXED = 0;     // Fixed time
+  TIME_MODE_ASTRO = 1;     // Astronomical (sunrise/sunset)
+}
+
+enum AstroMode {
+  ASTRO_MODE_UNKNOWN = 0;
+  ASTRO_MODE_SUNRISE = 1;
+  ASTRO_MODE_SUNSET = 2;
+}
+
+enum RangeRandom {
+  RANGE_RANDOM_UNKNOWN = 0;
+}
+
+// Blinds/Shutter function selection (KNX function type 4)
+enum ShutterType {
+  SHUTTER_TYPE_SIMPLE = 0;               // Blinds/Shutter (up/down only)
+  SHUTTER_TYPE_HEIGHT = 1;               // With height position
+  SHUTTER_TYPE_HEIGHT_AND_SLAT = 2;      // With height and slat position
+}
+
+// ============================================================================
+// Top-Level Request / Response Wrappers
+// ============================================================================
+
+message MDTRequest {
+  oneof request {
+    KeepAlive keep_alive = 1;
+    InformationRequest info = 2;
+    RoomsRequest rooms = 3;
+    FunctionTypesRequest function_types = 4;
+    WebcamsRequest webcams = 5;
+    FunctionsRequest functions = 6;
+    GetDatapointsRequest get_dpts = 7;
+    SetDatapointsRequest set_dpts = 8;
+    TimeSwitchOverviewReq time_switch_overview = 9;
+    TimeSwitchRequest time_switch = 10;
+    GraphRequest graph = 11;
+  }
+}
+
+message MDTResponse {
+  oneof response {
+    UpdateDatapoints update_dpts = 1;
+    InformationResponse info = 2;
+    RoomsResponse rooms = 3;
+    FunctionTypesResponse function_types = 4;
+    WebcamsResponse webcams = 5;
+    FunctionsResponse functions = 6;
+    TimeSwitchOverviewRes time_switch_overview = 7;
+    TimeSwitchResponse time_switch = 8;
+    KeepAliveResponse keep_alive_response = 9;
+    GraphResponse graph = 10;
+  }
+  Result result = 15;
+}
+
+// ============================================================================
+// KeepAlive
+// ============================================================================
+
+message KeepAlive {
+  uint32 ping = 1;
+}
+
+message KeepAliveResponse {
+  uint32 pong = 1;
+}
+
+// ============================================================================
+// Information Exchange (pre-encryption handshake)
+// ============================================================================
+
+message InformationRequest {
+  bytes salt = 1;             // 8-byte client nonce
+  uint32 role = 2;            // 0 = default
+  uint32 protocol_version = 3;
+}
+
+message InformationResponse {
+  string serial_number = 1;
+  uint32 time_since_reset = 2;
+  uint32 firmware_version = 3;
+  uint32 hardware_version = 4;
+  bool bus_connected = 5;
+  bool programming_mode = 6;
+  uint32 protocol_version = 7;
+  uint32 checksum = 8;
+  PasswordType password_type = 9;
+  bytes salt = 10;            // 8-byte server nonce
+  uint32 logo_id = 11;
+}
+
+// ============================================================================
+// Rooms
+// ============================================================================
+
+message RoomsRequest {
+  uint32 first_room_id = 1;   // cursor for pagination
+}
+
+message RoomsResponse {
+  repeated Room rooms = 1;
+  uint32 next_room_id = 2;    // 0 or absent = last page
+
+  message Room {
+    uint32 id = 1;
+    string label = 2;
+  }
+}
+
+// ============================================================================
+// Function Types
+// ============================================================================
+
+message FunctionTypesRequest {
+  uint32 first_function_type_id = 1;
+}
+
+message FunctionTypesResponse {
+  repeated FunctionType function_types = 1;
+  uint32 next_function_type_id = 2;
+
+  message FunctionType {
+    uint32 id = 1;
+    string label = 2;
+    uint32 symbol_id = 3;
+  }
+}
+
+// ============================================================================
+// Webcams
+// ============================================================================
+
+message WebcamsRequest {
+  // empty
+}
+
+message WebcamsResponse {
+  repeated Webcam webcams = 1;
+
+  message Webcam {
+    string url = 1;
+    uint32 refresh_time = 2;
+  }
+}
+
+// ============================================================================
+// Functions
+// ============================================================================
+
+message FunctionsRequest {
+  uint32 first_function_id = 1;
+}
+
+message FunctionsResponse {
+  repeated Function functions = 1;
+  uint32 next_function_id = 2;
+
+  message Function {
+    uint32 id = 1;
+    string label = 2;
+    uint32 room_id = 3;
+    uint32 function_type_id = 4;
+    bool startpage = 5;
+    bool user_allowed = 6;
+
+    oneof properties {
+      PropertiesSwitchDouble switch_double = 20;
+      PropertiesSwitchSingle switch_single = 21;
+      PropertiesSliderDefault slider_default = 22;
+      PropertiesSliderDouble slider_double = 23;
+      PropertiesSymbolDefault symbol_default = 24;
+      PropertiesSymbolDouble symbol_double = 25;
+      PropertiesUpDown up_down = 26;
+      PropertiesDimmerRgb dimmer_rgb = 27;
+      PropertiesDimmerHsv dimmer_hsv = 28;
+      PropertiesInputValue input_value = 29;
+      PropertiesInputFixed input_fixed = 30;
+      PropertiesInputColourFixed input_colour_fixed = 31;
+      PropertiesInputColour input_colour = 32;
+      PropertiesScene scene = 33;
+      PropertiesMultimedia multimedia = 34;
+      PropertiesStatusDefault status_default = 35;
+      PropertiesStatusValue status_value = 36;
+      PropertiesStatusColour status_colour = 37;
+      PropertiesRoomTemperature room_temperature = 38;
+      PropertiesWeather weather = 39;
+      PropertiesTimeSwitch time_switch = 40;
+      PropertiesGraph graph = 41;
+      PropertiesTunableWhite tunable_white = 42;
+      PropertiesStatusMultiple status_multiple = 43;
+    }
+  }
+}
+
+// ============================================================================
+// Datapoints (Get / Update / Set)
+// ============================================================================
+
+message GetDatapointsRequest {
+  repeated uint32 function_ids = 1 [packed = true];
+}
+
+message UpdateDatapoints {
+  repeated UpdateFunction functions = 1;
+
+  message UpdateFunction {
+    uint32 id = 1;
+
+    oneof dpts {
+      DatapointsSwitchDouble switch_double = 20;
+      DatapointsSwitchSingle switch_single = 21;
+      DatapointsSliderDefault slider_default = 22;
+      DatapointsSliderDouble slider_double = 23;
+      DatapointsSymbolDefault symbol_default = 24;
+      DatapointsSymbolDouble symbol_double = 25;
+      DatapointsUpDown up_down = 26;
+      DatapointsDimmerRgb dimmer_rgb = 27;
+      DatapointsDimmerHsv dimmer_hsv = 28;
+      DatapointsInputValue input_value = 29;
+      DatapointsInputFixed input_fixed = 30;
+      DatapointsInputColourFixed input_colour_fixed = 31;
+      DatapointsInputColour input_colour = 32;
+      DatapointsScene scene = 33;
+      DatapointsMultimedia multimedia = 34;
+      DatapointsStatusDefault status_default = 35;
+      DatapointsStatusValue status_value = 36;
+      DatapointsStatusColour status_colour = 37;
+      DatapointsRoomTemperature room_temperature = 38;
+      DatapointsWeather weather = 39;
+      DatapointsTimeSwitch time_switch = 40;
+      DatapointsGraph graph = 41;
+      DatapointsTunableWhite tunable_white = 42;
+      DatapointsStatusMultiple status_multiple = 43;
+    }
+  }
+}
+
+message SetDatapointsRequest {
+  uint32 function_id = 1;
+
+  oneof dpts {
+    DatapointsSwitchDouble switch_double = 20;
+    DatapointsSwitchSingle switch_single = 21;
+    DatapointsSliderDefault slider_default = 22;
+    DatapointsSliderDouble slider_double = 23;
+    DatapointsSymbolDefault symbol_default = 24;
+    DatapointsSymbolDouble symbol_double = 25;
+    DatapointsUpDown up_down = 26;
+    DatapointsDimmerRgb dimmer_rgb = 27;
+    DatapointsDimmerHsv dimmer_hsv = 28;
+    DatapointsInputValue input_value = 29;
+    DatapointsInputFixed input_fixed = 30;
+    DatapointsInputColourFixed input_colour_fixed = 31;
+    DatapointsInputColour input_colour = 32;
+    DatapointsScene scene = 33;
+    DatapointsMultimedia multimedia = 34;
+    DatapointsStatusDefault status_default = 35;
+    DatapointsStatusValue status_value = 36;
+    DatapointsStatusColour status_colour = 37;
+    DatapointsRoomTemperature room_temperature = 38;
+    DatapointsWeather weather = 39;
+    DatapointsTimeSwitch time_switch = 40;
+    DatapointsGraph graph = 41;
+    DatapointsTunableWhite tunable_white = 42;
+    DatapointsStatusMultiple status_multiple = 43;
+  }
+}
+
+// ============================================================================
+// Properties Messages (function configuration, returned in FunctionsResponse)
+// ============================================================================
+
+message PropertiesSwitchDouble {
+  uint32 icon_on_id = 1;
+  uint32 icon_off_id = 2;
+  uint32 text_on_id = 3;
+  uint32 text_off_id = 4;
+}
+
+message PropertiesSwitchSingle {
+  uint32 icon_on_id = 1;
+  uint32 icon_off_id = 2;
+  uint32 text_on_id = 3;
+  uint32 text_off_id = 4;
+  bool toggle = 5;
+}
+
+message PropertiesSliderDefault {
+  uint32 icon_left_id = 1;
+  uint32 icon_right_id = 2;
+  bool long_keypress = 3;
+  bool long_keypress_released = 4;
+}
+
+message PropertiesSliderDouble {
+  uint32 icon_left_id_1 = 1;
+  uint32 icon_right_id_1 = 2;
+  bool long_keypress_1 = 3;
+  uint32 icon_left_id_2 = 4;
+  uint32 icon_right_id_2 = 5;
+  bool long_keypress_2 = 6;
+}
+
+message PropertiesSymbolDefault {
+  uint32 icon_left_id = 1;
+  uint32 icon_right_id = 2;
+  bool long_keypress = 3;
+  bool long_keypress_released = 4;
+  bool flash_icon_long_keypress = 5;
+  IconType icon_type = 6;
+  repeated IconProgress icon_progress = 7;
+
+  message IconProgress {
+    uint32 id = 1;
+    uint32 value_min = 2;
+    uint32 value_max = 3;
+  }
+}
+
+message PropertiesSymbolDouble {
+  PropertiesSymbolDefault prop1 = 1;
+  PropertiesSymbolDefault prop2 = 2;
+}
+
+message PropertiesUpDown {
+  uint32 icon_left_id = 1;
+  uint32 icon_right_id = 2;
+  bool long_keypress = 3;
+  bool long_keypress_released = 4;
+}
+
+message PropertiesDimmerRgb {
+  uint32 icon_on_id = 1;
+  uint32 icon_off_id = 2;
+}
+
+message PropertiesDimmerHsv {
+  uint32 icon_on_id = 1;
+  uint32 icon_off_id = 2;
+}
+
+message PropertiesInputValue {
+  InputType input_type = 1;
+  uint32 icon_submit_id = 2;
+
+  oneof min {
+    uint32 min_uint = 3;
+    int32 min_int = 4;
+    float min_floating = 5;
+  }
+  uint32 min_string = 6;
+
+  oneof max {
+    uint32 max_uint = 7;
+    int32 max_int = 8;
+    float max_floating = 9;
+  }
+  uint32 max_string = 10;
+
+  oneof step {
+    uint32 step_integer = 11;
+    float step_floating = 12;
+  }
+
+  string unit = 13;
+  uint32 decimal_places = 14;
+}
+
+message PropertiesInputFixed {
+  uint32 icon_submit_id = 1;
+}
+
+message PropertiesInputColourFixed {
+  uint32 icon_submit_id = 1;
+  uint32 red = 2;
+  uint32 green = 3;
+  uint32 blue = 4;
+}
+
+message PropertiesInputColour {
+  // empty
+}
+
+message PropertiesScene {
+  uint32 icon_id = 1;
+  uint32 button_text_id = 2;
+  bool long_keypress = 3;
+}
+
+message PropertiesMultimedia {
+  MultimediaType multimedia_type = 1;
+}
+
+message PropertiesStatusDefault {
+  uint32 icon_on_id = 1;
+  uint32 icon_off_id = 2;
+  uint32 text_on_id = 3;
+  uint32 text_off_id = 4;
+}
+
+message PropertiesStatusValue {
+  StatusInputType status_type = 1;
+  string unit = 2;
+  uint32 decimal_places = 3;
+}
+
+message PropertiesStatusColour {
+  // empty
+}
+
+message PropertiesStatusMultiple {
+  repeated Status status = 1;
+
+  message Status {
+    uint32 value = 1;
+    uint32 icon_id = 2;
+    uint32 text_id = 3;
+  }
+}
+
+message PropertiesRoomTemperature {
+  HeatingType heating_type = 1;
+}
+
+message PropertiesWeather {
+  string unit_temperature = 1;
+  string unit_wind_speed = 2;
+  string unit_brightness = 3;
+}
+
+message PropertiesTunableWhite {
+  // empty
+}
+
+message PropertiesTimeSwitch {
+  // empty
+}
+
+message PropertiesGraph {
+  GraphStyle style = 1;
+  string unit = 2;
+  uint32 decimal_places = 3;
+
+  oneof min {
+    uint32 min_uint = 4;
+    int32 min_int = 5;
+    float min_floating = 6;
+  }
+
+  oneof max {
+    uint32 max_uint = 7;
+    int32 max_int = 8;
+    float max_floating = 9;
+  }
+
+  repeated uint32 combine_with_id = 10 [packed = true];
+  bool invisible = 11;
+}
+
+// ============================================================================
+// Datapoints Messages (runtime values, returned in UpdateDatapoints)
+// ============================================================================
+
+message DatapointsSwitchDouble {
+  bool on_off = 1;
+}
+
+message DatapointsSwitchSingle {
+  bool on_off = 1;
+  bool button = 2;
+}
+
+message DatapointsSliderDefault {
+  bool pressed_left_short = 1;
+  bool pressed_right_short = 2;
+  bool pressed_left_long = 3;
+  bool pressed_right_long = 4;
+  bool released_left_long = 5;
+  bool released_right_long = 6;
+  uint32 slider_value = 7;
+}
+
+message DatapointsSliderDouble {
+  bool pressed_left_short_1 = 1;
+  bool pressed_right_short_1 = 2;
+  bool pressed_left_long_1 = 3;
+  bool pressed_right_long_1 = 4;
+  uint32 slider_value_1 = 5;
+  bool pressed_left_short_2 = 6;
+  bool pressed_right_short_2 = 7;
+  bool pressed_left_long_2 = 8;
+  bool pressed_right_long_2 = 9;
+  uint32 slider_value_2 = 10;
+}
+
+message DatapointsSymbolDefault {
+  bool pressed_left_short = 1;
+  bool pressed_right_short = 2;
+  bool pressed_left_long = 3;
+  bool pressed_right_long = 4;
+  bool released_left_long = 5;
+  bool released_right_long = 6;
+  uint32 symbol_value = 7;
+}
+
+message DatapointsSymbolDouble {
+  DatapointsSymbolDefault dpts1 = 1;
+  DatapointsSymbolDefault dpts2 = 2;
+}
+
+message DatapointsUpDown {
+  bool pressed_left_short = 1;
+  bool pressed_right_short = 2;
+  bool pressed_left_long = 3;
+  bool pressed_right_long = 4;
+  bool released_left_long = 5;
+  bool released_right_long = 6;
+}
+
+message DatapointsDimmerRgb {
+  uint32 red = 1;
+  uint32 green = 2;
+  uint32 blue = 3;
+  bool on_off_status = 4;
+  bool on_off_toggle = 5;
+}
+
+message DatapointsDimmerHsv {
+  uint32 hue = 1;
+  uint32 saturation = 2;
+  uint32 value = 3;
+  bool on_off_status = 4;
+  bool on_off_toggle = 5;
+}
+
+message DatapointsInputValue {
+  oneof input {
+    uint32 input_uint = 1;
+    int32 input_int = 2;
+    float input_floating = 3;
+    string input_string = 4;
+  }
+}
+
+message DatapointsInputFixed {
+  bool send_value = 1;
+}
+
+message DatapointsInputColourFixed {
+  bool send_colour = 1;
+}
+
+message DatapointsInputColour {
+  uint32 red = 1;
+  uint32 green = 2;
+  uint32 blue = 3;
+}
+
+message DatapointsScene {
+  bool pressed_short = 1;
+  bool pressed_long = 2;
+}
+
+message DatapointsMultimedia {
+  bool play = 1;
+  bool pause = 2;
+  bool stop = 3;
+  bool titel_next = 4;
+  bool titel_prev = 5;
+  bool volume_up = 6;
+  bool volume_down = 7;
+}
+
+message DatapointsStatusDefault {
+  bool on_off = 1;
+}
+
+message DatapointsStatusValue {
+  oneof status {
+    uint32 status_uint = 1;
+    int32 status_int = 2;
+    float status_floating = 3;
+    string status_string = 4;
+  }
+}
+
+message DatapointsStatusColour {
+  uint32 red = 1;
+  uint32 green = 2;
+  uint32 blue = 3;
+}
+
+message DatapointsStatusMultiple {
+  uint32 value = 1;
+}
+
+message DatapointsRoomTemperature {
+  float actual_temperature = 1;
+  float setpoint_temperature = 2;
+  bool setpoint_temperature_up = 3;
+  bool setpoint_temperature_down = 4;
+  HeatingMode heating_mode = 5;
+  bool cooling = 6;
+  bool frost_alarm = 7;
+}
+
+message DatapointsWeather {
+  float temperature = 1;
+  float wind_speed = 2;
+  uint32 brightness = 3;
+  bool rain_alarm = 4;
+  bool wind_alarm = 5;
+}
+
+message DatapointsTunableWhite {
+  bool on_off_status = 1;
+  bool on_off_toggle = 2;
+  uint32 percentage_temperature = 3;
+  uint32 percentage_brightness = 4;
+}
+
+message DatapointsGraph {
+  // empty — used as a marker to indicate function supports graphing
+}
+
+message DatapointsTimeSwitch {
+  // empty — used as a marker to indicate function supports time switching
+}
+
+// ============================================================================
+// Graph
+// ============================================================================
+
+message GraphRequest {
+  uint32 function_id = 1;
+  uint32 page = 2;
+  uint32 offset_first = 3;    // Unix timestamp — determines scope/time range
+}
+
+message GraphResponse {
+  repeated GraphValue values = 1;
+  uint32 function_id = 2;
+  uint32 page = 3;
+  bool last_page = 4;
+  uint32 offset_next = 5;
+  GraphScope scope = 6;
+  uint32 bar_count = 7;
+}
+
+message GraphValue {
+  uint32 timestamp = 1;
+
+  oneof value {
+    uint32 value_unsigned = 2;
+    int32 value_signed = 3;
+    float value_floating = 4;
+  }
+}
+
+// ============================================================================
+// TimeSwitch
+// ============================================================================
+
+message TimeSwitchOverviewReq {
+  uint32 function_id = 1;
+  uint32 first_channel = 2;
+}
+
+message TimeSwitchOverviewRes {
+  uint32 function_id = 1;
+  repeated Channel channel = 2;
+  uint32 next_channel = 3;
+
+  message Channel {
+    uint32 channel_no = 1;
+    string label = 2;
+  }
+}
+
+message TimeSwitchRequest {
+  oneof request {
+    GetChannel get_channel = 1;
+    SetChannel set_channel = 2;
+  }
+
+  message GetChannel {
+    uint32 function_id = 1;
+    uint32 channel_no = 2;
+  }
+
+  message SetChannel {
+    uint32 function_id = 1;
+    uint32 channel_no = 2;
+    uint32 dpt = 3;
+    repeated TimeSwitchSlot slots = 4;
+  }
+}
+
+message TimeSwitchResponse {
+  oneof response {
+    GetChannel get_channel = 1;
+    SetChannel set_channel = 2;
+  }
+
+  message GetChannel {
+    uint32 function_id = 1;
+    uint32 channel_no = 2;
+    uint32 dpt = 3;
+    repeated TimeSwitchSlot slots = 4;
+  }
+
+  message SetChannel {
+    uint32 function_id = 1;
+    uint32 channel_no = 2;
+  }
+}
+
+message TimeSwitchSlot {
+  uint32 slot_no = 1;
+  bool value_editable = 2;
+  uint32 weekdays = 3;       // bitmask: bit 0 = Monday, etc.
+  uint32 hour = 4;
+  uint32 minute = 5;
+  TimeMode time_mode = 6;
+  AstroMode astro_mode = 7;
+  RangeRandom range_rnd = 8;
+  uint32 offset = 9;
+
+  oneof dpt_value {
+    SlotOnOff on_off = 20;
+    SlotItemList item_list = 21;
+    SlotValueInt value_int = 22;
+    SlotValueFloat value_float = 23;
+    SlotShutter shutter = 24;
+    SlotOnOffPercentage on_off_percentage = 25;
+  }
+
+  message SlotOnOff {
+    bool on = 1;
+    uint32 label_on_id = 2;
+    string label_on = 3;
+    uint32 label_off_id = 4;
+    string label_off = 5;
+  }
+
+  message SlotOnOffPercentage {
+    uint32 label_on_id = 1;
+    uint32 label_off_id = 2;
+    uint32 step = 3;
+    bool on = 4;
+    bool off = 5;
+    uint32 percentage = 6;
+  }
+
+  message SlotItemList {
+    repeated uint32 item = 1 [packed = true];
+    uint32 selected_item = 2;
+  }
+
+  message SlotValueInt {
+    uint32 value_unsigned = 1;
+    int32 value_signed = 2;
+    uint32 min_unsigned = 3;
+    int32 min_signed = 4;
+    uint32 max_unsigned = 5;
+    int32 max_signed = 6;
+    string unit = 7;
+  }
+
+  message SlotValueFloat {
+    float value = 1;
+    float min = 2;
+    float max = 3;
+    string unit = 4;
+    uint32 decimal_places = 5;
+  }
+
+  message SlotShutter {
+    ShutterType type = 1;
+    uint32 slats = 2;
+    uint32 percentage = 3;
+    bool open = 4;
+    bool close = 5;
+  }
+}
